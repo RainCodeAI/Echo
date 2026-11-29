@@ -489,6 +489,28 @@ access immediately.
   waiting, and Home Screen mode. Crews screenshot it for the office.
 - **Manual real-phone script:** `docs/FIELD_TEST.md`.
 
+### 9.y Spanish crew page (`lib/i18n/crew.ts`)
+
+- The crew page (PIN screen, recording notice, recorder, job picker, queue,
+  phone check, mic and interruption messages) is in English and Spanish.
+  Owner screens stay English.
+- **Choosing the language:** an English | Español switch on the PIN screen,
+  the notice and the recorder. The choice is remembered on the phone
+  (`localStorage` `echo-crew-lang`). Without a saved choice, a phone set to
+  Spanish starts in Spanish. `<html lang>` follows the choice.
+- **Text:** `CREW_TEXT.es` must have every key of `CREW_TEXT.en`; the type
+  and a test enforce it. Spanish uses formal "usted".
+- **Server messages:** PIN errors, session expiry, upload limits and queue
+  reasons stay English on the server and in the offline queue.
+  `translateServerMessage` translates them on screen; unknown messages pass
+  through unchanged. A test lists every crew-facing server message.
+- **Live transcript:** the browser's speech recognition listens in `es-US`
+  when the page is in Spanish. Server transcription already auto-detects
+  the language, and AI output stays English for the office.
+- **Recording notice:** `recordingNotice(company, "es")` is the same content
+  as the English text, under the same version. `acknowledgeNotice` stores
+  `noticeLanguage` with the acceptance.
+
 ## 10. Frontend route map
 
 | Route | Audience | Purpose |

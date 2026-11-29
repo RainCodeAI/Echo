@@ -94,6 +94,22 @@ describe("crew recording notice", () => {
     expect(member).toMatchObject({ noticeVersion: RECORDING_NOTICE_VERSION, noticeAcceptedAt: expect.any(Number) });
   });
 });
+describe("recording notice language", () => {
+  it("keeps the language the notice was accepted in (English by default)", async () => {
+    const s = await seed();
+    const r = await s.t.mutation(api.teamMembers.verifyPin, { companyId: s.a.companyId, pin: "1234" });
+    if (!r.ok) throw new Error("pin failed");
+    const session = { companyId: s.a.companyId, teamMemberId: r.member.id, verificationToken: r.verificationToken };
+    await s.t.mutation(api.teamMembers.acknowledgeNotice, { ...session, version: RECORDING_NOTICE_VERSION, language: "es" });
+    let crew = await s.t.run((ctx) => ctx.db.get(s.a.crew));
+    expect(crew).toMatchObject({ noticeVersion: RECORDING_NOTICE_VERSION, noticeLanguage: "es" });
+
+    await s.t.mutation(api.teamMembers.acknowledgeNotice, { ...session, version: RECORDING_NOTICE_VERSION });
+    crew = await s.t.run((ctx) => ctx.db.get(s.a.crew));
+    expect(crew?.noticeLanguage).toBe("en");
+  });
+});
+
 
 describe("deleteNote", () => {
   it("removes the note, its audio, photos and alert log; owner only, own company only", async () => {

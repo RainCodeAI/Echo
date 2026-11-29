@@ -28,7 +28,7 @@ export type FieldState = {
   createCalls: { clientUploadId: string; rawTranscript: string; audioStorageId?: string; jobId?: string; mode: string }[];
   mode: "ok" | "expired" | "lose-response";
   noticeAcked: boolean;
-  ackCalls: { teamMemberId: string; verificationToken: string; version: string }[];
+  ackCalls: { teamMemberId: string; verificationToken: string; version: string; language?: string }[];
   pinAttempts: string[];
   jobsDown: boolean;
 };

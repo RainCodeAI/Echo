@@ -308,6 +308,8 @@ export const acknowledgeNotice = mutation({
     teamMemberId: v.id("teamMembers"),
     verificationToken: v.string(),
     version: v.string(),
+    /** Language the notice was shown in (kept with the acceptance). */
+    language: v.optional(v.union(v.literal("en"), v.literal("es"))),
   },
   handler: async (ctx, args) => {
     const session = await requireFieldSession(ctx, args);
@@ -317,6 +319,7 @@ export const acknowledgeNotice = mutation({
     await ctx.db.patch(session.teamMemberId, {
       noticeVersion: RECORDING_NOTICE_VERSION,
       noticeAcceptedAt: Date.now(),
+      noticeLanguage: args.language ?? "en",
     });
     return null;
   },

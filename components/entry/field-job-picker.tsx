@@ -7,6 +7,7 @@ import { Briefcase, MapPin } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Label } from "@/components/ui/label";
+import { useCrewLang, type CrewLang } from "@/lib/i18n/crew";
 import {
   loadJobList,
   saveJobList,
@@ -24,10 +25,10 @@ type Props = {
   disabled?: boolean;
 };
 
-function timeLabel(job: CachedFieldJob) {
-  if (job.status === "in_progress") return "in progress";
+function timeLabel(job: CachedFieldJob, lang: CrewLang) {
+  if (job.status === "in_progress") return lang === "es" ? "en curso" : "in progress";
   if (job.scheduledFor === null) return "";
-  return new Date(job.scheduledFor).toLocaleString([], {
+  return new Date(job.scheduledFor).toLocaleString(lang === "es" ? "es-US" : [], {
     weekday: "short",
     hour: "numeric",
     minute: "2-digit",
@@ -53,6 +54,7 @@ export function FieldJobPicker({
     verificationToken,
   });
   // Cached copy: read once on mount (client-only component).
+  const { lang, t } = useCrewLang();
   const [cached] = useState(() => loadJobList(companyId));
 
   useEffect(() => {
@@ -69,7 +71,7 @@ export function FieldJobPicker({
       <div className="space-y-1.5">
         <Label className="flex items-center gap-1.5">
           <Briefcase className="h-3.5 w-3.5" />
-          Which job?
+          {t.whichJob}
         </Label>
         <div className="h-11 animate-pulse rounded-lg bg-muted" />
       </div>
@@ -82,7 +84,7 @@ export function FieldJobPicker({
     <div className="space-y-1.5">
       <Label htmlFor="field-job" className="flex items-center gap-1.5">
         <Briefcase className="h-3.5 w-3.5" />
-        Which job?
+        {t.whichJob}
       </Label>
       <select
         id="field-job"
@@ -94,27 +96,27 @@ export function FieldJobPicker({
         }}
         className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
       >
-        <option value="">No job / not sure</option>
+        <option value="">{t.noJob}</option>
         {value && !selected ? (
           // Picked earlier but no longer in the list (e.g. completed since).
-          <option value={value.id}>{value.title}</option>
+          <option value={value.id}>{value.title || t.selectedJob}</option>
         ) : null}
         {list && list.today.length > 0 ? (
-          <optgroup label="Today">
+          <optgroup label={t.today}>
             {list.today.map((j) => (
               <option key={j.id} value={j.id}>
                 {j.title}
-                {timeLabel(j) ? ` — ${timeLabel(j)}` : ""}
+                {timeLabel(j, lang) ? ` — ${timeLabel(j, lang)}` : ""}
               </option>
             ))}
           </optgroup>
         ) : null}
         {list && list.other.length > 0 ? (
-          <optgroup label="Other open jobs">
+          <optgroup label={t.otherJobs}>
             {list.other.map((j) => (
               <option key={j.id} value={j.id}>
                 {j.title}
-                {timeLabel(j) ? ` — ${timeLabel(j)}` : ""}
+                {timeLabel(j, lang) ? ` — ${timeLabel(j, lang)}` : ""}
               </option>
             ))}
           </optgroup>
@@ -128,7 +130,7 @@ export function FieldJobPicker({
       ) : null}
       {usingCache ? (
         <p className="text-[11px] text-muted-foreground" data-testid="jobs-cached">
-          Showing the job list saved on this phone (offline).
+          {t.jobsCached}
         </p>
       ) : null}
     </div>

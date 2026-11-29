@@ -143,6 +143,10 @@ Then create a **Production deploy key**: Convex dashboard → Project Settings
    | `NEXT_PUBLIC_LEGAL_JURISDICTION` | Governing law, e.g. `the State of Texas` |
    | `NEXT_PUBLIC_LEGAL_REVIEWED` | Set to `1` only after a lawyer has reviewed `/privacy` and `/terms`; removes the "Draft" banner |
 
+   The crew page also shows the recording notice in Spanish
+   (`recordingNotice(..., "es")` in `convex/lib/privacy.ts`). Have the
+   lawyer and a native Spanish speaker review it with the English text.
+
 3. **Preview deployments.** Each one needs its own Convex backend. Either add
    a Convex **Preview** deploy key as `CONVEX_DEPLOY_KEY` in the *Preview*
    scope (Convex creates a throwaway backend per branch), or disable

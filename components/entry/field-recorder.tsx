@@ -35,6 +35,8 @@ import {
 } from "@/components/entry/field-queue-provider";
 import { FieldQueueStatus } from "@/components/entry/field-queue-status";
 import { PhoneCheck } from "@/components/entry/phone-check";
+import { LanguageToggle } from "@/components/entry/language-toggle";
+import { translateServerMessage, useCrewLang } from "@/lib/i18n/crew";
 import { FieldJobPicker } from "@/components/entry/field-job-picker";
 import {
   acquireWakeLock,
@@ -86,6 +88,7 @@ export function FieldRecorder({
   onSwitchUser,
 }: FieldRecorderProps) {
   const { runner, snapshot } = useFieldQueue();
+  const { lang, t } = useCrewLang();
   const draftStorageKey = draftKey(companyId, member.id);
 
   const [phase, setPhase] = useState<Phase>("ready");
@@ -98,7 +101,7 @@ export function FieldRecorder({
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [restoredDraft, setRestoredDraft] = useState(false);
   /** Why the last recording ended early (screen locked, call, cut off). */
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<InterruptReason | "cutoff" | null>(null);
   // Preselect the job this worker picked last this shift (client-only render).
   const [job, setJob] = useState<PickedJob | null>(() =>
     lastPickedJob(companyId, member.id),
@@ -149,7 +152,7 @@ export function FieldRecorder({
       setElapsedMs(draft.audioDurationMs ?? 0);
       setUrgent(draft.workerFlaggedUrgent);
       if (draft.jobId) {
-        setJob({ id: draft.jobId, title: draft.jobTitle ?? "Selected job" });
+        setJob({ id: draft.jobId, title: draft.jobTitle ?? "" });
       }
       setPhotos(
         draft.photos.map((p) => {
@@ -159,9 +162,7 @@ export function FieldRecorder({
       );
       setRestoredDraft(true);
       if (draft.interrupted) {
-        setNotice(
-          "This recording was cut off when the phone closed the page. What was saved is below: submit it, then record another for the rest.",
-        );
+        setNotice("cutoff");
       }
       setPhase((current) => (current === "ready" ? "review" : current));
     });
@@ -259,11 +260,7 @@ export function FieldRecorder({
     const accepted: AttachedPhoto[] = [];
     for (const file of incoming) {
       if (file.size > MAX_PHOTO_BYTES) {
-        setError(
-          `A photo is too large (max ${Math.round(
-            MAX_PHOTO_BYTES / (1024 * 1024),
-          )} MB).`,
-        );
+        setError(t.photoTooLarge(Math.round(MAX_PHOTO_BYTES / (1024 * 1024))));
         continue;
       }
       accepted.push({ file, url: URL.createObjectURL(file) });
@@ -271,7 +268,7 @@ export function FieldRecorder({
     setPhotos((current) => {
       const room = MAX_PHOTOS - current.length;
       if (room <= 0) {
-        setError(`You can attach at most ${MAX_PHOTOS} photos.`);
+        setError(t.maxPhotos(MAX_PHOTOS));
         accepted.forEach((p) => URL.revokeObjectURL(p.url));
         return current;
       }
@@ -337,7 +334,7 @@ export function FieldRecorder({
           // iOS sometimes hands back nothing after an interruption.
           setAudioBlob(null);
           if (!finalTranscriptRef.current) {
-            setError("No audio was captured. Check nothing else is using the microphone, then record again.");
+            setError(t.noAudio);
           }
           return;
         }
@@ -357,7 +354,7 @@ export function FieldRecorder({
         const recognition = new SpeechRecognition();
         recognition.continuous = true;
         recognition.interimResults = true;
-        recognition.lang = "en-US";
+        recognition.lang = lang === "es" ? "es-US" : "en-US";
         recognition.onresult = (event) => {
           let interimText = "";
           let finalChunk = "";
@@ -428,7 +425,7 @@ export function FieldRecorder({
       }, CHECKPOINT_MS);
       setPhase("recording");
     } catch (err) {
-      setError(micErrorMessage(err, navigator.userAgent, window.isSecureContext));
+      setError(micErrorMessage(err, navigator.userAgent, window.isSecureContext, lang));
       stopStreams();
     }
   }
@@ -437,7 +434,7 @@ export function FieldRecorder({
   function finishEarly(reason: InterruptReason) {
     if (mediaRecorderRef.current?.state !== "recording") return;
     stopRecording();
-    setNotice(interruptMessage(reason));
+    setNotice(reason);
   }
 
   // Screen locked / switched apps mid-recording: phones stop the mic anyway,
@@ -483,16 +480,12 @@ export function FieldRecorder({
   async function handleSubmit() {
     const text = transcript.trim();
     if (!text && !audioBlob) {
-      setError("Record something or type a short note before submitting.");
+      setError(t.recordOrType);
       return;
     }
 
     if (audioBlob && audioBlob.size > MAX_AUDIO_BYTES) {
-      setError(
-        `Recording is too large (max ${Math.round(
-          MAX_AUDIO_BYTES / (1024 * 1024),
-        )} MB). Re-record a shorter memo.`,
-      );
+      setError(t.recordingTooLarge(Math.round(MAX_AUDIO_BYTES / (1024 * 1024))));
       return;
     }
 
@@ -529,9 +522,7 @@ export function FieldRecorder({
       setPhase("done");
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Couldn't save the note on this phone. Your draft is still here — try again.",
+        err instanceof Error ? translateServerMessage(err.message, lang) : t.couldntSaveOnPhone,
       );
       setPhase("review");
     }
@@ -585,28 +576,28 @@ export function FieldRecorder({
         <div className="space-y-2">
           <h2 className="text-2xl font-semibold" data-testid="field-done-title">
             {failed
-              ? "Couldn't send this note"
+              ? t.doneFailed
               : sentNoteId
-                ? `Sent, ${member.name}`
-                : "Saved on this phone"}
+                ? t.doneSent(member.name)
+                : t.doneSaved}
           </h2>
           <p className="text-sm text-muted-foreground">
             {failed
-              ? queued?.lastError
+              ? translateServerMessage(queued?.lastError ?? "", lang)
               : sentNoteId
-                ? `Your field note is on ${companyName}'s dashboard. AI structuring will enrich it next.`
-                : "It will send to the office automatically when you have signal — even if you close this page and come back later."}
+                ? t.doneSentBody(companyName)
+                : t.doneSavedBody}
           </p>
           {job && !failed ? (
-            <p className="text-xs text-muted-foreground">Job: {job.title}</p>
+            <p className="text-xs text-muted-foreground">{t.jobLabel(job.title || t.selectedJob)}</p>
           ) : null}
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
           <Button type="button" onClick={resetForAnother}>
-            Record another
+            {t.recordAnother}
           </Button>
           <Button type="button" variant="outline" onClick={onSwitchUser}>
-            Switch user
+            {t.switchUser}
           </Button>
         </div>
         <div className="text-left">
@@ -618,12 +609,11 @@ export function FieldRecorder({
 
   return (
     <div className="space-y-6">
+      <LanguageToggle />
       <div className="text-center">
         <p className="text-sm text-muted-foreground">{companyName}</p>
-        <h2 className="text-xl font-semibold">Hi, {member.name}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Record a voice note from the job site.
-        </p>
+        <h2 className="text-xl font-semibold">{t.hi(member.name)}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{t.recordIntro}</p>
       </div>
 
       <FieldJobPicker
@@ -645,7 +635,7 @@ export function FieldRecorder({
             type="button"
             onClick={stopRecording}
             className="flex h-28 w-28 flex-col items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-lg animate-pulse-record"
-            aria-label="Stop recording"
+            aria-label={t.stopRecording}
           >
             <Square className="h-8 w-8 fill-current" />
             <span className="mt-1 text-xs font-medium">
@@ -658,20 +648,20 @@ export function FieldRecorder({
             onClick={startRecording}
             disabled={phase === "submitting"}
             className="flex h-28 w-28 flex-col items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:bg-primary/90 disabled:opacity-50"
-            aria-label="Start recording"
+            aria-label={t.startRecording}
           >
             <Mic className="h-10 w-10" />
             <span className="mt-1 text-xs font-medium">
-              {phase === "review" ? "Re-record" : "Record"}
+              {phase === "review" ? t.reRecord : t.record}
             </span>
           </button>
         )}
         <p className="text-xs text-muted-foreground">
           {phase === "recording"
-            ? "Listening… tap to stop"
+            ? t.listening
             : phase === "review"
-              ? "Review below, then submit"
-              : "Tap the green button and speak"}
+              ? t.reviewBelow
+              : t.tapGreen}
         </p>
       </div>
 
@@ -682,13 +672,13 @@ export function FieldRecorder({
           data-testid="recording-notice-interrupted"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          {notice}
+          {notice === "cutoff" ? t.cutOff : interruptMessage(notice, lang)}
         </p>
       ) : null}
 
       {restoredDraft && phase === "review" ? (
         <p className="rounded-md bg-primary/10 px-3 py-2 text-sm text-primary" data-testid="draft-restored">
-          Restored your unsent recording. Review it, then submit.
+          {t.restoredDraft}
         </p>
       ) : null}
 
@@ -697,11 +687,11 @@ export function FieldRecorder({
         <div className="flex items-center justify-between gap-2">
           <Label htmlFor="transcript" className="flex items-center gap-1.5">
             <Type className="h-3.5 w-3.5" />
-            Transcript
+            {t.transcript}
           </Label>
           {!speechSupported ? (
             <span className="text-[11px] text-amber-700">
-              Live speech unavailable — type or rely on audio
+              {t.liveSpeechUnavailable}
             </span>
           ) : null}
         </div>
@@ -719,12 +709,12 @@ export function FieldRecorder({
           }}
           readOnly={phase === "recording" || phase === "submitting"}
           rows={5}
-          placeholder="What you say will appear here…"
+          placeholder={t.transcriptPlaceholder}
           className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
         />
         {audioBlob && phase !== "recording" ? (
           <p className="text-xs text-muted-foreground">
-            Audio attached ({Math.round(audioBlob.size / 1024)} KB
+            {t.audioAttached(Math.round(audioBlob.size / 1024))}
             {elapsedMs ? ` · ${formatDurationShort(elapsedMs)}` : ""})
           </p>
         ) : null}
@@ -735,7 +725,7 @@ export function FieldRecorder({
         <div className="flex items-center justify-between gap-2">
           <Label className="flex items-center gap-1.5">
             <ImagePlus className="h-3.5 w-3.5" />
-            Photos
+            {t.photos}
           </Label>
           <span className="text-[11px] text-muted-foreground">
             {photos.length}/{MAX_PHOTOS}
@@ -761,14 +751,14 @@ export function FieldRecorder({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={photo.url}
-                alt={`Attached photo ${index + 1}`}
+                alt={t.attachedPhoto(index + 1)}
                 className="h-full w-full object-cover"
               />
               <button
                 type="button"
                 onClick={() => removePhoto(index)}
                 disabled={phase === "submitting"}
-                aria-label={`Remove photo ${index + 1}`}
+                aria-label={t.removePhoto(index + 1)}
                 className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white"
               >
                 <X className="h-3 w-3" />
@@ -783,7 +773,7 @@ export function FieldRecorder({
               className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-xs text-muted-foreground hover:bg-muted/40 disabled:opacity-50"
             >
               <ImagePlus className="h-5 w-5" />
-              Add
+              {t.addPhoto}
             </button>
           ) : null}
         </div>
@@ -800,10 +790,10 @@ export function FieldRecorder({
         <div>
           <div className="flex items-center gap-1.5 text-sm font-medium">
             <AlertTriangle className="h-3.5 w-3.5 text-orange-600" />
-            Flag as urgent
+            {t.flagUrgent}
           </div>
           <p className="text-xs text-muted-foreground">
-            Surfaces this note for the owner right away.
+            {t.flagUrgentHelp}
           </p>
         </div>
       </label>
@@ -833,10 +823,10 @@ export function FieldRecorder({
           {phase === "submitting" ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              Saving…
+              {t.saving}
             </>
           ) : (
-            "Submit note"
+            t.submitNote
           )}
         </Button>
         <Button
@@ -846,7 +836,7 @@ export function FieldRecorder({
           disabled={phase === "submitting" || phase === "recording"}
           onClick={onSwitchUser}
         >
-          Not {member.name}? Switch user
+          {t.notYouSwitch(member.name)}
         </Button>
       </div>
     </div>

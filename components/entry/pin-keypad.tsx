@@ -3,6 +3,7 @@
 import { Delete } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { useCrewLang } from "@/lib/i18n/crew";
 
 const KEYPAD_ROWS = [
   ["1", "2", "3"],
@@ -29,6 +30,7 @@ export function PinKeypad({
   onClear,
   onBackspace,
 }: PinKeypadProps) {
+  const { t } = useCrewLang();
   return (
     <div className="space-y-5">
       <div className="flex justify-center gap-3">
@@ -45,7 +47,7 @@ export function PinKeypad({
           />
         ))}
       </div>
-      <span className="sr-only">PIN length {pin.length} of {length}</span>
+      <span className="sr-only">{t.pinProgress(pin.length, length)}</span>
 
       <div className="mx-auto grid w-full max-w-[280px] gap-3">
         {KEYPAD_ROWS.map((row) => (
@@ -61,7 +63,7 @@ export function PinKeypad({
                     disabled={disabled || pin.length === 0}
                     onClick={onClear}
                   >
-                    Clear
+                    {t.clear}
                   </Button>
                 );
               }
@@ -74,7 +76,7 @@ export function PinKeypad({
                     className="h-14"
                     disabled={disabled || pin.length === 0}
                     onClick={onBackspace}
-                    aria-label="Backspace"
+                    aria-label={t.backspace}
                   >
                     <Delete className="h-5 w-5" />
                   </Button>

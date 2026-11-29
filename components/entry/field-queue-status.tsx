@@ -5,32 +5,33 @@ import { AlertTriangle, CloudOff, KeyRound, Loader2, RefreshCw, Trash2 } from "l
 import { Button } from "@/components/ui/button";
 import type { QueuedNote } from "@/lib/offline/queue";
 import { useFieldQueue } from "@/components/entry/field-queue-provider";
+import { translateServerMessage, useCrewLang, type CrewLang, type CrewText } from "@/lib/i18n/crew";
 
-function describe(item: QueuedNote, running: boolean) {
+function describe(item: QueuedNote, running: boolean, t: CrewText, lang: CrewLang) {
   switch (item.status) {
     case "needs_pin":
       return {
         icon: <KeyRound className="h-3.5 w-3.5" />,
-        text: `Waiting for ${item.memberName} to enter their PIN (Switch user → PIN)`,
+        text: t.queueWaitingPin(item.memberName),
         tone: "text-amber-800",
       };
     case "failed":
       return {
         icon: <AlertTriangle className="h-3.5 w-3.5" />,
-        text: item.lastError ?? "The server rejected this note.",
+        text: item.lastError ? translateServerMessage(item.lastError, lang) : t.queueRejected,
         tone: "text-destructive",
       };
     case "sending":
       return {
         icon: <Loader2 className="h-3.5 w-3.5 animate-spin" />,
-        text: "Sending…",
+        text: t.queueSending,
         tone: "text-muted-foreground",
       };
     default:
       return item.attempts > 0
         ? {
             icon: <CloudOff className="h-3.5 w-3.5" />,
-            text: "No signal — will send automatically",
+            text: t.queueNoSignal,
             tone: "text-muted-foreground",
           }
         : {
@@ -39,7 +40,7 @@ function describe(item: QueuedNote, running: boolean) {
             ) : (
               <CloudOff className="h-3.5 w-3.5" />
             ),
-            text: running ? "Sending…" : "Waiting to send",
+            text: running ? t.queueSending : t.queueWaiting,
             tone: "text-muted-foreground",
           };
   }
@@ -52,6 +53,7 @@ function describe(item: QueuedNote, running: boolean) {
  */
 export function FieldQueueStatus() {
   const { runner, snapshot } = useFieldQueue();
+  const { lang, t } = useCrewLang();
   const { items, running, durable } = snapshot;
 
   if (items.length === 0 && durable) return null;
@@ -61,8 +63,7 @@ export function FieldQueueStatus() {
       {!durable ? (
         <p className="flex items-start gap-2 text-xs text-amber-800">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          This browser can&apos;t store notes offline (private browsing?). Keep
-          this page open until your notes finish sending.
+          {t.notSavedOnPhone}
         </p>
       ) : null}
 
@@ -70,8 +71,7 @@ export function FieldQueueStatus() {
         <>
           <div className="flex items-center justify-between gap-2">
             <p className="font-medium" data-testid="field-queue-count">
-              {items.length} {items.length === 1 ? "note" : "notes"} saved on this
-              phone, not sent yet
+              {t.queueCount(items.length)}
             </p>
             <Button
               type="button"
@@ -85,12 +85,12 @@ export function FieldQueueStatus() {
               ) : (
                 <RefreshCw className="h-3.5 w-3.5" />
               )}
-              Send now
+              {t.sendNow}
             </Button>
           </div>
           <ul className="space-y-1.5">
             {items.map((item) => {
-              const d = describe(item, running);
+              const d = describe(item, running, t, lang);
               return (
                 <li
                   key={item.clientUploadId}
@@ -116,11 +116,11 @@ export function FieldQueueStatus() {
                       type="button"
                       size="sm"
                       variant="ghost"
-                      aria-label="Discard this note"
+                      aria-label={t.discard}
                       onClick={() => {
                         if (
                           window.confirm(
-                            "Discard this note? It hasn't reached the office and can't be recovered.",
+                            t.discardConfirm,
                           )
                         ) {
                           void runner.discard(item.clientUploadId);

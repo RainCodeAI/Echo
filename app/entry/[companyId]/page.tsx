@@ -8,6 +8,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { EchoLogo } from "@/components/brand/echo-logo";
 import { FieldEntryGate } from "@/components/entry/field-entry-gate";
+import { CREW_TEXT, detectCrewLang } from "@/lib/i18n/crew";
 import {
   Card,
   CardDescription,
@@ -41,11 +42,8 @@ export default function FieldEntryPage({
         ) : company === null ? (
           <Card>
             <CardHeader>
-              <CardTitle>Company not found</CardTitle>
-              <CardDescription>
-                This field entry link is invalid or the workspace was removed.
-                Ask your owner for a fresh link from the Echo dashboard (Crew).
-              </CardDescription>
+              <CardTitle>{CREW_TEXT[detectCrewLang()].companyNotFoundTitle}</CardTitle>
+              <CardDescription>{CREW_TEXT[detectCrewLang()].companyNotFoundBody}</CardDescription>
             </CardHeader>
           </Card>
         ) : (

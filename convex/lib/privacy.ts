@@ -7,8 +7,23 @@
 export const TERMS_VERSION = "2026-11-15";
 export const RECORDING_NOTICE_VERSION = "2026-11-15";
 
-/** What a crew member acknowledges before their first recording. */
-export function recordingNotice(companyName: string): string[] {
+/** Languages the crew page (and so the recording notice) is offered in. */
+export type NoticeLanguage = "en" | "es";
+
+/**
+ * What a crew member acknowledges before their first recording. The Spanish
+ * text says the same thing (same version): change both together, and have a
+ * native speaker and a lawyer review the Spanish.
+ */
+export function recordingNotice(companyName: string, lang: NoticeLanguage = "en"): string[] {
+  if (lang === "es") {
+    return [
+      `${companyName} usa Echo para las notas de voz de la obra. Lo que usted graba (su voz, las fotos y los detalles del trabajo que mencione) se guarda para la oficina de ${companyName}.`,
+      "Las grabaciones las transcribe y resume un servicio de inteligencia artificial (IA). La oficina puede escucharlas, editarlas y borrarlas.",
+      "Grabe solo lo necesario para el trabajo. Antes de grabar a un cliente o a cualquier otra persona, pídale permiso primero: en algunos estados se requiere el permiso de todos.",
+      "No grabe contraseñas, números de tarjetas ni datos personales de salud.",
+    ];
+  }
   return [
     `${companyName} uses Echo for job-site voice notes. What you record (your voice, any photos, and the job details you mention) is saved for ${companyName}'s office.`,
     "Recordings are transcribed and summarized by an AI service. The office can play them back, edit them, and delete them.",

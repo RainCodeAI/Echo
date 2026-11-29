@@ -26,6 +26,8 @@ import {
 import { PhoneCheck } from "@/components/entry/phone-check";
 import { FieldQueueStatus } from "@/components/entry/field-queue-status";
 import { RecordingNotice } from "@/components/entry/recording-notice";
+import { CrewLangProvider, translateServerMessage, useCrewLang } from "@/lib/i18n/crew";
+import { LanguageToggle } from "@/components/entry/language-toggle";
 import {
   clearActiveSession,
   loadActiveSession,
@@ -44,15 +46,18 @@ type FieldEntryGateProps = {
 
 export function FieldEntryGate(props: FieldEntryGateProps) {
   return (
-    <FieldQueueProvider companyId={props.companyId}>
-      <FieldEntryGateInner {...props} />
-    </FieldQueueProvider>
+    <CrewLangProvider>
+      <FieldQueueProvider companyId={props.companyId}>
+        <FieldEntryGateInner {...props} />
+      </FieldQueueProvider>
+    </CrewLangProvider>
   );
 }
 
 function FieldEntryGateInner({ companyId, companyName, pinLength = 4 }: FieldEntryGateProps) {
   const verifyPin = useMutation(api.teamMembers.verifyPin);
   const { runner } = useFieldQueue();
+  const { lang, t } = useCrewLang();
 
   // Resume the worker who was recording before a reload (12h shift session).
   // Safe as a lazy initializer: this component only renders client-side,
@@ -112,7 +117,7 @@ function FieldEntryGateInner({ companyId, companyName, pinLength = 4 }: FieldEnt
 
   async function handleVerify() {
     if (isLocked) {
-      setPinError("Too many attempts. Wait before trying again.");
+      setPinError(t.tooManyWait);
       return;
     }
     if (pin.length !== pinLength) return;
@@ -128,9 +133,9 @@ function FieldEntryGateInner({ companyId, companyName, pinLength = 4 }: FieldEnt
         setPin("");
         if (nextFails >= MAX_FAILED_ATTEMPTS) {
           setLockedUntil(Date.now() + LOCKOUT_MS);
-          setPinError("Too many attempts. Wait 1 minute, then try again.");
+          setPinError(t.tooManyWaitMinute);
         } else {
-          setPinError(result.error || "Incorrect PIN — try again.");
+          setPinError(result.error ? translateServerMessage(result.error, lang) : t.incorrectPin);
         }
         return;
       }
@@ -151,7 +156,7 @@ function FieldEntryGateInner({ companyId, companyName, pinLength = 4 }: FieldEnt
       setPinError(null);
     } catch {
       setPin("");
-      setPinError("Something went wrong. Please try again.");
+      setPinError(t.somethingWrong);
     } finally {
       setPinPending(false);
     }
@@ -205,16 +210,15 @@ function FieldEntryGateInner({ companyId, companyName, pinLength = 4 }: FieldEnt
   return (
     <Card className="border-none shadow-lg">
       <CardHeader className="space-y-3 text-center">
+        <LanguageToggle />
         <CardTitle className="text-2xl">{companyName}</CardTitle>
-        <CardDescription>
-          Enter your {pinLength}-digit crew PIN to record a field note.
-        </CardDescription>
+        <CardDescription>{t.enterPin(pinLength)}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <FieldQueueStatus />
         {isLocked ? (
           <p className="rounded-md bg-amber-50 px-3 py-2 text-center text-sm text-amber-900">
-            Locked for {remainingSeconds}s after failed attempts.
+            {t.lockedFor(remainingSeconds)}
           </p>
         ) : null}
 
@@ -236,7 +240,7 @@ function FieldEntryGateInner({ companyId, companyName, pinLength = 4 }: FieldEnt
         {pinPending ? (
           <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Checking PIN…
+            {t.checkingPin}
           </div>
         ) : null}
 
@@ -251,7 +255,7 @@ function FieldEntryGateInner({ companyId, companyName, pinLength = 4 }: FieldEnt
             disabled={isLocked}
             onClick={() => void handleVerify()}
           >
-            Continue
+            {t.continue}
           </Button>
         ) : null}
 

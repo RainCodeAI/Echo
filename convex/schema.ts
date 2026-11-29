@@ -230,6 +230,8 @@ export default defineSchema({
     /** Recording notice acknowledged on the field page (version + when). */
     noticeVersion: v.optional(v.string()),
     noticeAcceptedAt: v.optional(v.number()),
+    /** Language the recording notice was shown in when accepted. */
+    noticeLanguage: v.optional(v.union(v.literal("en"), v.literal("es"))),
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
   })
