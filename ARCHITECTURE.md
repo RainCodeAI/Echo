@@ -911,6 +911,20 @@ MVP-friendly practices (align with Quill/Relay where useful):
     - It emails the report to `OPS_EMAIL` (comma-separated) through Resend.
     - It sends every day, so a missing email is itself a signal.
     - It logs one `[ops-health]` summary line.
+- **Pilot metrics** (`ops:pilotMetrics`; pure logic in
+  `convex/lib/pilotMetrics.ts`). Per workspace, for each of the last N
+  rolling 7-day windows (default 4):
+  - notes, active crew, notes per active crew member
+  - median note → review hours (notes still waiting count with the time
+    they've waited)
+  - notes overdue for review
+  - share corrected by the owner (`ownerEditedFields`)
+  - share linked to a job, urgent notes
+  - action items done, customer updates sent, material orders
+  Each workspace gets a verdict against the roadmap targets (3+ notes per
+  active crew member, review under 24h) and `sustained` across weeks. Sample
+  notes and workspaces being deleted are excluded. The daily ops email adds
+  one line per workspace (`pilotLine`).
 - Optional later: events table for “note_created”, “ai_completed”,
   “note_reviewed” (SiteAssist `events` pattern).
 

@@ -57,15 +57,33 @@ switching to a new FSM tool.
 
 ## What to measure
 
-Pull these from the Convex dashboard (data browser) weekly, per company:
+Echo measures these for you:
 
-| Metric | Target by week 4 | Where |
+- **Daily email:** the ops email has a "Pilot metrics, last 7 days" section,
+  with one line per workspace and a ✓ or ✗ against each target. It needs
+  `OPS_EMAIL` set; see DEPLOY.md.
+- **Week by week:** run this once a week for the full numbers. Pass
+  `'{"weeks":6}'` for a longer view, or `'{"companyId":"..."}'` for one
+  workspace.
+
+  ```bash
+  npx convex run ops:pilotMetrics --prod
+  ```
+
+| Metric | Target by week 4 | Field in `ops:pilotMetrics` (`weeks[0]` = last 7 days) |
 | --- | --- | --- |
-| Notes per active crew member per week | ≥3, not decaying | `voiceNotes` by `teamMemberId`, `createdAt` |
-| % notes reviewed by owner | ≥70% | `status = reviewed` |
-| Median capture → review time | <24h | `reviewedAt − createdAt` |
-| AI failure rate | <5% | `aiStatus = failed` (read `aiErrorMessage`) |
-| Notes flagged urgent | Any; check each was real | `workerFlaggedUrgent` |
+| Notes per active crew member per week | ≥3, and not dropping | `notesPerActiveCrew` (with `targets.notesPerActiveCrew.met`); `sustained` says whether every measured week hit it |
+| Median capture → review time | <24h | `medianReviewHours`: notes still waiting count with the time they've waited so far |
+| % notes reviewed by owner | ≥70% | `reviewed` ÷ `notes`; `overdueUnreviewed` = still waiting after 24h |
+| AI failure rate | <5% | `ops:health`: `aiFailed` ÷ `notes` (and the "AI failed" items) |
+| Notes flagged urgent | Any; check each was real | `urgent` (crew flag or AI urgency high/emergency) |
+| How often the owner corrects the AI | Falling over time | `ownerEdited` ÷ `aiCompleted` |
+| Notes linked to a job | Rising over time | `jobLinked` ÷ `notes` |
+| Follow-through | Any | `actionItemsDone` / `actionItems`, `customerUpdatesSent`, `materialOrders` |
+
+`verdict` is `on_track` when the latest week meets both targets that have
+data, `behind` when either misses, and `no_data` with no crew notes. Sample
+notes and workspaces being deleted are left out.
 
 ## Weekly check-in questions (15 minutes)
 

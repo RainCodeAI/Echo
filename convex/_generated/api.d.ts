@@ -41,6 +41,7 @@ import type * as lib_openaiCalls from "../lib/openaiCalls.js";
 import type * as lib_opsReport from "../lib/opsReport.js";
 import type * as lib_orderList from "../lib/orderList.js";
 import type * as lib_people from "../lib/people.js";
+import type * as lib_pilotMetrics from "../lib/pilotMetrics.js";
 import type * as lib_pin from "../lib/pin.js";
 import type * as lib_privacy from "../lib/privacy.js";
 import type * as lib_prompts from "../lib/prompts.js";
@@ -99,6 +100,7 @@ declare const fullApi: ApiFromModules<{
   "lib/opsReport": typeof lib_opsReport;
   "lib/orderList": typeof lib_orderList;
   "lib/people": typeof lib_people;
+  "lib/pilotMetrics": typeof lib_pilotMetrics;
   "lib/pin": typeof lib_pin;
   "lib/privacy": typeof lib_privacy;
   "lib/prompts": typeof lib_prompts;

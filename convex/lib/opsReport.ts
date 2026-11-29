@@ -183,7 +183,12 @@ const esc = (t: string) =>
   t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** The daily ops email. */
-export function renderOpsEmail(r: HealthReport, deployment: string): { subject: string; text: string; html: string } {
+export function renderOpsEmail(
+  r: HealthReport,
+  deployment: string,
+  /** One line per pilot workspace (lib/pilotMetrics pilotLine), last 7 days. */
+  pilot: string[] = [],
+): { subject: string; text: string; html: string } {
   const t = r.totals;
   const date = r.generatedAt.slice(0, 10);
   const subject = `Echo ops ${date}: ${LABEL[r.status]}${r.issues.length ? ` (${plural(r.issues.length, "item")})` : ""}`;
@@ -202,8 +207,12 @@ export function renderOpsEmail(r: HealthReport, deployment: string): { subject: 
     "",
     r.issues.length ? "To look at:" : "Nothing to look at.",
     ...r.issues.map((i) => `${ICON[i.severity]} ${i.text}`),
+    ...(pilot.length
+      ? ["", "Pilot metrics, last 7 days (targets: 3+ notes per active crew, review under 24h):", ...pilot.map((l) => `- ${l}`)]
+      : []),
     "",
     "Full JSON: npx convex run ops:health --prod",
+    ...(pilot.length ? ["Pilot detail: npx convex run ops:pilotMetrics --prod"] : []),
   ].join("\n");
   const color = { ok: "#15803d", attention: "#b45309", critical: "#b91c1c" }[r.status];
   const html = `<div style="font-family:system-ui,sans-serif;max-width:640px">
@@ -219,7 +228,16 @@ ${
         .join("")}</ul>`
     : "<p>Nothing to look at.</p>"
 }
-<p style="color:#777;font-size:12px">Full JSON: <code>npx convex run ops:health --prod</code></p>
+${
+  pilot.length
+    ? `<h3 style="margin:16px 0 4px">Pilot metrics, last 7 days</h3>
+<p style="color:#555;margin:0 0 4px;font-size:13px">Targets: 3+ notes per active crew member, median review under 24h.</p>
+<ul style="padding-left:18px">${pilot.map((l) => `<li style="margin:4px 0">${esc(l)}</li>`).join("")}</ul>`
+    : ""
+}
+<p style="color:#777;font-size:12px">Full JSON: <code>npx convex run ops:health --prod</code>${
+    pilot.length ? ` · Pilot detail: <code>npx convex run ops:pilotMetrics --prod</code>` : ""
+  }</p>
 </div>`;
   return { subject, text, html };
 }
