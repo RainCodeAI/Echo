@@ -7,6 +7,7 @@ import { restoreWorkspace, scheduleDeletion } from "./privacy";
 import { AI_STALE_MS } from "./voiceNotes";
 import { sendEmail } from "./lib/alertProviders";
 import { evaluateHealth, opsRecipients, renderOpsEmail, type CompanyHealth, type HealthReport } from "./lib/opsReport";
+import { pilotLine, WEEK, workspaceMetrics, type WorkspaceMetrics } from "./lib/pilotMetrics";
 
 /**
  * Operator-only diagnostics. Internal functions cannot be called from the
@@ -200,7 +201,10 @@ export const sendDailyReport = internalAction({
     if (to.length === 0) return { status: report.status, sent: 0, detail: "OPS_EMAIL not set." };
 
     const deployment = process.env.CONVEX_CLOUD_URL ?? "unknown deployment";
-    const msg = renderOpsEmail(report, deployment);
+    // Pilot numbers ride along: workspaces with a crew or recent notes.
+    const pilots: WorkspaceMetrics[] = await ctx.runQuery(internal.ops.pilotMetrics, { weeks: 1 });
+    const pilotLines = pilots.filter((m) => m.rosterCrew > 0 || m.weeks[0].notes > 0).map(pilotLine);
+    const msg = renderOpsEmail(report, deployment, pilotLines);
     let sent = 0;
     const errors: string[] = [];
     for (const addr of to) {
@@ -210,5 +214,80 @@ export const sendDailyReport = internalAction({
     }
     if (errors.length) console.error(`[ops-health] email: ${errors.join(" | ")}`);
     return { status: report.status, sent, detail: errors[0] };
+  },
+});
+
+// --- Pilot metrics ------------------------------------------------------------
+
+/**
+ * Pilot go/no-go numbers per workspace, week by week (most recent 7 days
+ * first): notes per active crew member, median time to owner review, how
+ * often the owner corrects the AI, notes on a job, follow-through. Checked
+ * against the targets in docs/REVIEW_AND_ROADMAP.md. Sample notes and
+ * workspaces being deleted are left out. Counts and durations only.
+ *
+ *   npx convex run ops:pilotMetrics --prod
+ *   npx convex run ops:pilotMetrics '{"weeks":6,"companyId":"..."}' --prod
+ */
+export const pilotMetrics = internalQuery({
+  args: { weeks: v.optional(v.number()), companyId: v.optional(v.id("companies")) },
+  handler: async (ctx, { weeks, companyId }): Promise<WorkspaceMetrics[]> => {
+    const now = Date.now();
+    const n = Math.min(Math.max(Math.round(weeks ?? 4), 1), 12);
+    const since = now - n * WEEK;
+    const companies = companyId
+      ? [await ctx.db.get(companyId)].filter((c) => c !== null)
+      : await ctx.db.query("companies").take(2_000);
+    const out: WorkspaceMetrics[] = [];
+
+    for (const c of companies) {
+      if (c.deletionRequestedAt) continue;
+      const notes = await ctx.db
+        .query("voiceNotes")
+        .withIndex("by_company_and_created", (q) => q.eq("companyId", c._id).gte("createdAt", since))
+        .take(20_000);
+      const roster = await ctx.db
+        .query("teamMembers")
+        .withIndex("by_company_and_active", (q) => q.eq("companyId", c._id).eq("isActive", true))
+        .take(1_000);
+      // A draft can be sent days after it was created: look back a week more.
+      const updates = await ctx.db
+        .query("customerUpdates")
+        .withIndex("by_company_and_created", (q) => q.eq("companyId", c._id).gte("createdAt", since - WEEK))
+        .take(5_000);
+      const orders = await ctx.db
+        .query("materialOrders")
+        .withIndex("by_company_and_job", (q) => q.eq("companyId", c._id))
+        .take(5_000);
+
+      out.push(
+        workspaceMetrics(
+          {
+            companyId: c._id,
+            name: c.name,
+            rosterCrew: roster.length,
+            notes: notes
+              .filter((x) => !x.isSample)
+              .map((x) => ({
+                createdAt: x.createdAt,
+                teamMemberId: x.teamMemberId,
+                reviewedAt: x.reviewedAt,
+                aiCompleted: x.aiStatus === "completed",
+                ownerEdited: (x.ownerEditedFields?.length ?? 0) > 0,
+                jobLinked: !!x.jobId,
+                urgent: !!x.workerFlaggedUrgent || x.urgency === "high" || x.urgency === "emergency",
+                actionItems: x.actionItems?.length ?? 0,
+                actionItemsDone: x.actionItems?.filter((a) => a.completed).length ?? 0,
+              })),
+            customerUpdatesSentAt: updates.flatMap((u) => (u.status === "sent" && u.sentAt ? [u.sentAt] : [])),
+            materialOrdersAt: orders.filter((o) => o.createdAt >= since).map((o) => o.createdAt),
+          },
+          now,
+          n,
+        ),
+      );
+    }
+    // Workspaces with crews first, then by activity.
+    return out.sort((a, b) => b.rosterCrew - a.rosterCrew || b.weeks[0].notes - a.weeks[0].notes);
   },
 });
